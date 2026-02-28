@@ -18,7 +18,7 @@ from typing import Dict, List, Tuple, Optional, Any
 from config import (
     CryptoMarketConfig, StablecoinMarketConfig, 
     CryptoCausalConfig, StablecoinCausalConfig,
-    PortfolioStrategyConfig
+    PortfolioStrategyConfig, TheiaConfig, config
 )
 from data_integration import CryptoDataIntegrator
 from causal_analysis_enhanced import EnhancedCryptoCausalAnalyzer as CryptoCausalAnalyzer
@@ -29,26 +29,50 @@ from visualizations import TradingVisualizationEngine
 from backtesting import TradingBacktester
 
 class UnifiedCryptoStablecoinTradingSystem:
-    """Complete Unified Crypto & Stablecoin Trading System"""
+    """Complete Unified Crypto & Stablecoin Trading System with Theia D²ORA Integration"""
     
     def __init__(self, 
                  crypto_config: CryptoMarketConfig = None,
                  stablecoin_config: StablecoinMarketConfig = None,
                  crypto_causal_config: CryptoCausalConfig = None,
                  stablecoin_causal_config: StablecoinCausalConfig = None,
-                 api_config: Dict = None):
+                 api_config: Dict = None,
+                 theia_config: TheiaConfig = None,
+                 enable_theia: bool = True):
         
         self.crypto_config = crypto_config
         self.stablecoin_config = stablecoin_config
         self.crypto_causal_config = crypto_causal_config
         self.stablecoin_causal_config = stablecoin_causal_config
         self.api_config = api_config or {}
+        self.theia_config = theia_config or config.theia
+        self.enable_theia = enable_theia and self.theia_config.enable_logic_extraction
         
         # Initialize components
         self.data_integrator = CryptoDataIntegrator(api_config)
         self.crypto_causal_analyzer = CryptoCausalAnalyzer(crypto_causal_config) if crypto_causal_config else None
         self.stablecoin_causal_analyzer = CryptoCausalAnalyzer(stablecoin_causal_config) if stablecoin_causal_config else None
         self.signal_generator = CryptoSignalGenerator()
+        
+        # Theia D²ORA Integration
+        self.theia_system = None
+        if self.enable_theia:
+            try:
+                from integrated_theia_system import IntegratedTheiaSystem
+                device = self.theia_config.device
+                if device == "auto":
+                    import torch
+                    device = "cuda" if torch.cuda.is_available() else "cpu"
+                
+                self.theia_system = IntegratedTheiaSystem(
+                    theia_model_name=self.theia_config.model_name,
+                    device=device,
+                    load_theia=self.theia_config.enable_logic_extraction
+                )
+                logging.info("✅ Theia D²ORA system initialized")
+            except Exception as e:
+                logging.warning(f"⚠️ Could not initialize Theia system: {e}. Continuing without Theia.")
+                self.enable_theia = False
         
         # Data storage
         self.crypto_data = {}
@@ -354,19 +378,93 @@ class UnifiedCryptoStablecoinTradingSystem:
             return pd.DataFrame()
     
     def run_causal_analysis(self) -> Dict[str, Any]:
-        """Run causal analysis for both crypto and stablecoins"""
+        """Run causal analysis for both crypto and stablecoins with Theia D²ORA integration"""
         
         results = {
             'crypto': {},
-            'stablecoin': {}
+            'stablecoin': {},
+            'theia_knowledge': None,
+            'theia_constraints': None
         }
         
-        # Crypto causal analysis
+        # Step 1: Extract knowledge from Theia if enabled
+        if self.enable_theia and self.theia_system:
+            try:
+                logging.info("Extracting knowledge from Theia D²ORA...")
+                events = self.theia_config.events
+                metrics = self.theia_config.metrics
+                
+                knowledge_graph = self.theia_system.extract_knowledge(
+                    events=events,
+                    metrics=metrics,
+                    context="Cryptocurrency market analysis",
+                    min_confidence=self.theia_config.min_confidence
+                )
+                
+                results['theia_knowledge'] = knowledge_graph
+                
+                # Get constraints for DML
+                if self.theia_system.logic_extractor:
+                    constraints = self.theia_system.logic_extractor.get_constraints_for_dml()
+                    results['theia_constraints'] = constraints
+                    logging.info(f"✅ Extracted {len(constraints)} logical constraints from Theia")
+                
+            except Exception as e:
+                logging.warning(f"⚠️ Theia knowledge extraction failed: {e}. Continuing with standard DML.")
+        
+        # Crypto causal analysis (with Theia constraints if available)
         if self.crypto_causal_analyzer and self.crypto_data:
             logging.info("Running crypto causal analysis...")
             for symbol, data in self.crypto_data.items():
                 try:
-                    effects = self.crypto_causal_analyzer.estimate_crypto_effects(data, symbol)
+                    # Use gate-activated DML if Theia enabled
+                    if (self.enable_theia and self.theia_system and 
+                        results.get('theia_constraints') and 
+                        self.theia_config.use_constrained_dml):
+                        from gate_activated_dml import GateActivatedDML
+                        from factor_gate_mapping import ComprehensiveFactorGateMapper
+                        from constrained_dml import ConstrainedDML
+                        
+                        # Initialize gate-activated DML
+                        base_dml = ConstrainedDML(
+                            constraint_weight=self.theia_config.constraint_weight,
+                            monotonicity_weight=self.theia_config.monotonicity_weight
+                        )
+                        gate_mapper = ComprehensiveFactorGateMapper()
+                        gate_dml = GateActivatedDML(base_dml=base_dml, gate_mapper=gate_mapper)
+                        
+                        # Extract events and metrics from data
+                        events_in_data = [e for e in self.theia_config.events if e in data.columns]
+                        metrics_in_data = [m for m in self.theia_config.metrics if m in data.columns]
+                        features = [col for col in data.columns if col not in events_in_data + metrics_in_data]
+                        
+                        # Get current event inputs (magnitudes)
+                        event_inputs = self._extract_event_inputs_from_data()
+                        
+                        if events_in_data and metrics_in_data and event_inputs:
+                            # Use gate-activated DML
+                            dml_results = gate_dml.estimate_batch_with_gates(
+                                df=data,
+                                treatments=events_in_data,
+                                outcomes=metrics_in_data,
+                                features=features[:20],  # Limit features
+                                event_inputs=event_inputs,
+                                all_constraints=results['theia_constraints']
+                            )
+                            
+                            # Store gate activation summary
+                            results['gate_activations'] = gate_dml.get_gate_activation_summary()
+                            results['gate_explanations'] = gate_dml.explain_all_gate_activations(event_inputs)
+                            
+                            # Convert to expected format
+                            effects = self._convert_gate_dml_results_to_effects(dml_results)
+                        else:
+                            # Fallback to standard analysis
+                            effects = self.crypto_causal_analyzer.estimate_crypto_effects(data, symbol)
+                    else:
+                        # Standard causal analysis
+                        effects = self.crypto_causal_analyzer.estimate_crypto_effects(data, symbol)
+                    
                     results['crypto'][symbol] = effects
                     self.crypto_causal_effects[symbol] = effects
                 except Exception as e:
@@ -471,6 +569,40 @@ class UnifiedCryptoStablecoinTradingSystem:
         
         return portfolios
     
+    def _convert_dml_results_to_effects(self, dml_results: Dict) -> Dict:
+        """Convert constrained DML results to expected effects format"""
+        effects = {}
+        for (treatment, outcome), result in dml_results.items():
+            if treatment not in effects:
+                effects[treatment] = {}
+            effects[treatment][outcome] = {
+                'effect': result.get('effect', 0.0),
+                'ci_lower': result.get('ci_lower', 0.0),
+                'ci_upper': result.get('ci_upper', 0.0),
+                'p_value': 0.05 if abs(result.get('effect', 0)) > 0.1 else 0.5,
+                'constraints_applied': result.get('constraints_applied', False)
+            }
+        return effects
+    
+    def _convert_gate_dml_results_to_effects(self, dml_results: Dict) -> Dict:
+        """Convert gate-activated DML results to expected effects format"""
+        effects = {}
+        for (treatment, outcome), result in dml_results.items():
+            if treatment not in effects:
+                effects[treatment] = {}
+            effects[treatment][outcome] = {
+                'effect': result.get('effect', 0.0),  # Gate-modified effect
+                'base_effect': result.get('base_effect', 0.0),  # Original DML effect
+                'gate_activation': result.get('gate_activation', 0.0),  # Gate activation value
+                'ci_lower': result.get('ci_lower', 0.0),
+                'ci_upper': result.get('ci_upper', 0.0),
+                'p_value': 0.05 if abs(result.get('effect', 0)) > 0.1 else 0.5,
+                'constraints_applied': result.get('gate_modified', False),
+                'gate_modified': result.get('gate_modified', False),
+                'explanation': result.get('explanation', '')
+            }
+        return effects
+    
     def _prepare_returns_data(self, data_dict: Dict[str, pd.DataFrame]) -> pd.DataFrame:
         """Prepare returns data for portfolio optimization"""
         returns_data = []
@@ -540,6 +672,92 @@ class UnifiedCryptoStablecoinTradingSystem:
             logging.info("Step 2: Causal analysis")
             causal_results = self.run_causal_analysis()
             
+            # 2.5. Generate policy-driven Theia explanations
+            theia_explanations = None
+            if self.enable_theia and self.theia_system and self.theia_config.enable_explanations:
+                try:
+                    logging.info("Step 2.5: Generating policy-driven Theia explanations...")
+                    from policy_driven_explanations import PolicyDrivenExplanations
+                    
+                    # Get event inputs
+                    event_inputs = self._extract_event_inputs_from_data()
+                    if event_inputs:
+                        # Get main event
+                        events = self.theia_config.events
+                        main_event = events[0] if events else 'fed_rate_hike'
+                        event_magnitude = event_inputs.get(main_event, 0.5)
+                        
+                        # Get selected factors from causal results
+                        selected_factors = []
+                        for symbol, effects in causal_results.get('crypto', {}).items():
+                            if isinstance(effects, dict):
+                                for treatment, outcome_dict in effects.items():
+                                    if isinstance(outcome_dict, dict):
+                                        for outcome, effect_data in outcome_dict.items():
+                                            if isinstance(effect_data, dict) and abs(effect_data.get('effect', 0)) > 0.05:
+                                                if outcome not in selected_factors:
+                                                    selected_factors.append(outcome)
+                        
+                        # Build DML results dictionary
+                        dml_results_dict = {}
+                        for symbol, effects in causal_results.get('crypto', {}).items():
+                            if isinstance(effects, dict):
+                                for treatment, outcome_dict in effects.items():
+                                    if isinstance(outcome_dict, dict):
+                                        for outcome, effect_data in outcome_dict.items():
+                                            if isinstance(effect_data, dict):
+                                                dml_results_dict[(treatment, outcome)] = effect_data
+                        
+                        # Generate policy-driven explanations using explainability engine
+                        from explainability_engine import ExplainabilityEngine
+                        
+                        # Initialize explainability engine with Theia
+                        explainer = ExplainabilityEngine(
+                            propositions=self.theia_system.propositions if self.theia_system else [],
+                            dml_results=dml_results_dict,
+                            gate_activations=causal_results.get('gate_activations', {}).get('activations', {}),
+                            theia_extractor=self.theia_system.theia if self.theia_system else None
+                        )
+                        
+                        # Generate predictions dictionary for explainability engine
+                        predictions_dict = {}
+                        for (event, factor), result in dml_results_dict.items():
+                            if factor not in predictions_dict:
+                                predictions_dict[factor] = result.get('effect', 0.0)
+                        
+                        # Generate comprehensive report using explainability engine
+                        theia_explanations = explainer.generate_report(
+                            predictions=predictions_dict,
+                            event_inputs=event_inputs,
+                            top_k=self.theia_config.top_k_factors
+                        )
+                        
+                        # Also generate policy-driven factor report for additional detail
+                        try:
+                            from policy_driven_explanations import PolicyDrivenExplanations
+                            policy_explainer = PolicyDrivenExplanations(
+                                self.theia_system.theia if self.theia_system else None
+                            )
+                            
+                            policy_report = policy_explainer.generate_comprehensive_factor_report(
+                                event=main_event,
+                                event_magnitude=event_magnitude,
+                                factors=selected_factors[:20],
+                                dml_results=dml_results_dict,
+                                context="Cryptocurrency market analysis"
+                            )
+                            
+                            # Combine both reports
+                            theia_explanations = theia_explanations + "\n\n" + policy_report
+                        except Exception as e:
+                            logger.warning(f"Could not generate additional policy report: {e}")
+                        
+                        logging.info("✅ Policy-driven explanations generated using explainability engine")
+                except Exception as e:
+                    logging.warning(f"⚠️ Policy-driven explanation generation failed: {e}")
+                    import traceback
+                    logging.debug(traceback.format_exc())
+            
             # 3. Signal generation
             logging.info("Step 3: Signal generation")
             signal_results = self.generate_signals()
@@ -550,7 +768,7 @@ class UnifiedCryptoStablecoinTradingSystem:
             
             # 5. Generate comprehensive report
             report = self._generate_comprehensive_report(
-                datasets, causal_results, signal_results, portfolio_results
+                datasets, causal_results, signal_results, portfolio_results, theia_explanations
             )
             
             return {
@@ -659,9 +877,24 @@ class UnifiedCryptoStablecoinTradingSystem:
             logging.error(f"Backtesting failed: {e}")
             return {}
     
+    def _extract_event_inputs_from_data(self) -> Dict[str, float]:
+        """Extract current event magnitudes from data"""
+        event_inputs = {}
+        try:
+            # Get latest data from any crypto symbol
+            if self.crypto_data:
+                latest_data = list(self.crypto_data.values())[0].iloc[-1]
+                for event in self.theia_config.events:
+                    if event in latest_data.index:
+                        event_inputs[event] = float(latest_data[event])
+        except Exception as e:
+            logging.warning(f"Could not extract event inputs: {e}")
+        return event_inputs
+    
     def _generate_comprehensive_report(self, datasets: Dict, causal_results: Dict, 
-                                     signal_results: Dict, portfolio_results: Dict) -> Dict[str, Any]:
-        """Generate comprehensive analysis report"""
+                                     signal_results: Dict, portfolio_results: Dict,
+                                     theia_explanations: Optional[str] = None) -> Dict[str, Any]:
+        """Generate comprehensive analysis report with Theia D²ORA explanations"""
         
         try:
             report = {
@@ -685,7 +918,10 @@ class UnifiedCryptoStablecoinTradingSystem:
                         1 for effects in causal_results['stablecoin'].values() 
                         for effect in effects.values() 
                         if isinstance(effect, dict) and 'effect' in effect and abs(effect['effect']) > 0.01
-                    )
+                    ),
+                    'theia_enabled': self.enable_theia,
+                    'theia_knowledge_extracted': causal_results.get('theia_knowledge') is not None,
+                    'theia_constraints_applied': causal_results.get('theia_constraints') is not None
                 },
                 'signal_summary': {
                     'crypto_signals': len([s for s in signal_results['crypto'].values() if not s.empty]),
@@ -696,7 +932,11 @@ class UnifiedCryptoStablecoinTradingSystem:
                     'stablecoin_allocation': portfolio_results.get('stablecoin', {}),
                     'total_crypto_weight': sum(portfolio_results.get('crypto', {}).values()),
                     'total_stablecoin_weight': sum(portfolio_results.get('stablecoin', {}).values())
-                }
+                },
+                'theia_explanations': theia_explanations if theia_explanations else None,
+                'theia_factor_selection': theia_factor_selection if 'theia_factor_selection' in locals() else None,
+                'gate_activations': causal_results.get('gate_activations'),
+                'gate_explanations': causal_results.get('gate_explanations')
             }
             
             return report

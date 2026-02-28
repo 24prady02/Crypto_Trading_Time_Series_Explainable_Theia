@@ -10,6 +10,14 @@ keras==2.13.1
 torch==2.0.1
 torchvision==0.15.2
 
+# Theia D²ORA Integration (HuggingFace Transformers)
+transformers==4.35.0
+accelerate==0.24.1
+bitsandbytes==0.41.3
+peft==0.6.0
+sentencepiece==0.1.99
+protobuf==3.20.3
+
 # Causal Analysis
 causal-learn==0.1.3.3
 pgmpy==0.1.23

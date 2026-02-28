@@ -18,7 +18,7 @@ from typing import Dict, List, Tuple, Optional, Any
 from config import (
     CryptoMarketConfig, StablecoinMarketConfig, 
     CryptoCausalConfig, StablecoinCausalConfig,
-    PortfolioStrategyConfig, get_api_config
+    PortfolioStrategyConfig, TheiaConfig, get_api_config, config
 )
 from trading_system import UnifiedCryptoStablecoinTradingSystem
 from portfolio_optimization import PortfolioStrategySelector
@@ -79,14 +79,17 @@ def main_crypto_stablecoin_integration():
         asset_type="stablecoin"
     )
     
-    # Initialize system with API configuration
+    # Initialize system with API configuration and Theia
     api_config = get_api_config()
+    theia_config = config.theia  # Use global Theia config
     trading_system = UnifiedCryptoStablecoinTradingSystem(
         crypto_config=crypto_config,
         stablecoin_config=stablecoin_config,
         crypto_causal_config=crypto_causal_config,
         stablecoin_causal_config=stablecoin_causal_config,
-        api_config=api_config
+        api_config=api_config,
+        theia_config=theia_config,
+        enable_theia=theia_config.enable_logic_extraction
     )
     
     # Run complete analysis

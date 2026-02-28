@@ -14,6 +14,7 @@ import json
 
 from causal_realtime_predictor import RealTimeCausalPredictor
 from hedge_fund_causal_explanation import HedgeFundCausalExplanation
+from live_prediction_with_explanations import LivePredictionWithExplanations
 
 logging.basicConfig(
     level=logging.INFO,
@@ -31,10 +32,11 @@ class LiveMinuteTradingSystem:
     4. Saves results to output folder
     """
     
-    def __init__(self, symbols: List[str] = None):
+    def __init__(self, symbols: List[str] = None, use_explanations: bool = True):
         if symbols is None:
             symbols = ['BTC', 'ETH', 'ADA']
         self.symbols = symbols
+        self.use_explanations = use_explanations
         
     def run_analysis(self) -> Dict[str, Any]:
         """Run complete analysis and generate best trades"""
@@ -48,10 +50,29 @@ class LiveMinuteTradingSystem:
         
         # Initialize predictor with live data
         logger.info("\nStep 1: Initializing predictor and fetching live data...")
-        predictor = RealTimeCausalPredictor(symbols=self.symbols, fast_mode=False)
         
-        # Run full analysis to get predictions
-        results = predictor.run_full_analysis()
+        if self.use_explanations:
+            # Use new system with explanations
+            predictor = LivePredictionWithExplanations(
+                symbols=self.symbols,
+                timeframe_hours=24,
+                use_theia=True
+            )
+            # Generate predictions with explanations
+            results = predictor.generate_predictions_with_explanations()
+            # Extract raw predictions for compatibility
+            raw_predictions = results.get('raw_predictions', {})
+            raw_signals = results.get('trading_signals', {})
+            results = {
+                'predictions': raw_predictions,
+                'trading_signals': raw_signals,
+                'predictions_with_explanations': results.get('predictions_with_explanations', {}),
+                'timeframe_analyses': results.get('timeframe_analyses', {})
+            }
+        else:
+            # Use original system
+            predictor = RealTimeCausalPredictor(symbols=self.symbols, fast_mode=False)
+            results = predictor.run_full_analysis()
         
         # Extract predictions and signals
         predictions = results.get('predictions', {})
@@ -219,9 +240,24 @@ class LiveMinuteTradingSystem:
                 report.append(f"Position Size: {trade['position_size']:.2%}")
                 report.append(f"\nTotal Signals Analyzed: {trade['all_signals_count']}")
                 
-                # Hedge Fund Style Causal Explanation
+                # Simple Predictions Explanation
+                if self.use_explanations and 'predictions_with_explanations' in results:
+                    symbol_explanations = results['predictions_with_explanations'].get(trade['symbol'], {})
+                    horizon_explanation = symbol_explanations.get(trade['horizon'], {})
+                    explanation = horizon_explanation.get('explanation', {})
+                    
+                    if explanation:
+                        report.append("\n" + "="*50)
+                        report.append("PREDICTION EXPLANATION")
+                        report.append("="*50)
+                        qual_explanation = explanation.get('qualitative_explanation', '')
+                        if qual_explanation:
+                            report.append(qual_explanation)
+                        report.append("")
+                
+                # Hedge Fund Style Causal Explanation (fallback)
                 causal_factors = trade.get('causal_factors', [])
-                if causal_factors:
+                if causal_factors and not self.use_explanations:
                     hedge_fund_explanation = HedgeFundCausalExplanation.generate_hedge_fund_explanation(
                         symbol=trade['symbol'],
                         action=trade['action'],

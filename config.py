@@ -162,6 +162,49 @@ class PortfolioStrategyConfig:
     target_volatility: Optional[float] = None
     rebalancing_frequency: Optional[str] = None
 
+@dataclass
+class TheiaConfig:
+    """Theia D²ORA integration configuration"""
+    # Model settings
+    model_name: str = "Chainbase-Labs/Theia-Llama-3.1-8B-v1"
+    device: str = "auto"  # "auto", "cuda", or "cpu"
+    load_in_8bit: bool = True
+    cache_dir: Optional[str] = None
+    
+    # Logic extraction settings
+    min_confidence: float = 0.6
+    enable_logic_extraction: bool = True
+    
+    # Constrained DML settings
+    use_constrained_dml: bool = True
+    constraint_weight: float = 1.0
+    monotonicity_weight: float = 0.5
+    
+    # Gated LSTM settings
+    use_gated_lstm: bool = True
+    gate_hidden_dim: int = 64
+    gate_trainable: bool = True
+    
+    # Explainability settings
+    enable_explanations: bool = True
+    top_k_factors: int = 5
+    
+    # Event and metric definitions
+    events: List[str] = None
+    metrics: List[str] = None
+    
+    def __post_init__(self):
+        if self.events is None:
+            self.events = [
+                'fed_rate_hike', 'bitcoin_halving', 'regulatory_news',
+                'exchange_hack', 'whale_movement', 'miner_selloff'
+            ]
+        if self.metrics is None:
+            self.metrics = [
+                'exchange_netflow', 'active_addresses', 'hash_rate',
+                'mvrvt_ratio', 'sopr', 'next_1d_return', 'next_5d_return'
+            ]
+
 class OptimizationError(Exception):
     """Portfolio optimization error"""
     pass
@@ -175,6 +218,7 @@ class Config:
         self.lstm = LSTMConfig()
         self.trading = TradingConfig()
         self.portfolio = PortfolioConfig()
+        self.theia = TheiaConfig()
         
         # Load from environment variables
         self._load_from_env()
@@ -212,7 +256,7 @@ class Config:
                         setattr(self.api, key, value)
             
             # Update other configurations
-            for section in ['causal', 'lstm', 'trading', 'portfolio']:
+            for section in ['causal', 'lstm', 'trading', 'portfolio', 'theia']:
                 if section in config_data:
                     for key, value in config_data[section].items():
                         if hasattr(getattr(self, section), key):
@@ -277,6 +321,18 @@ class Config:
                 'risk_budget': self.portfolio.risk_budget,
                 'tau': self.portfolio.tau,
                 'risk_aversion': self.portfolio.risk_aversion,
+            },
+            'theia': {
+                'model_name': self.theia.model_name,
+                'device': self.theia.device,
+                'load_in_8bit': self.theia.load_in_8bit,
+                'min_confidence': self.theia.min_confidence,
+                'enable_logic_extraction': self.theia.enable_logic_extraction,
+                'use_constrained_dml': self.theia.use_constrained_dml,
+                'use_gated_lstm': self.theia.use_gated_lstm,
+                'enable_explanations': self.theia.enable_explanations,
+                'events': self.theia.events,
+                'metrics': self.theia.metrics,
             }
         }
         
